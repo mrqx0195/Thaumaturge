@@ -227,6 +227,12 @@ public final class TTRecipeProvider extends RecipeProvider {
 
         planksFromLogs(output, TTItems.PLANK_GREATWOOD.get(), TTItemTags.GREATWOOD_LOGS, 4);
         planksFromLogs(output, TTItems.PLANK_SILVERWOOD.get(), TTItemTags.SILVERWOOD_LOGS, 4);
+        stonecutterResultFromBase(
+                output,
+                RecipeCategory.BUILDING_BLOCKS,
+                TTItems.PLANK_SILVERWOOD_CHISELED.get(),
+                TTItems.PLANK_SILVERWOOD.get(),
+                1);
         woodFromLogs(output, TTItems.WOOD_GREATWOOD.get(), TTItems.LOG_GREATWOOD.get());
         woodFromLogs(output, TTItems.STRIPPED_WOOD_GREATWOOD.get(), TTItems.STRIPPED_LOG_GREATWOOD.get());
         woodFromLogs(output, TTItems.WOOD_SILVERWOOD.get(), TTItems.LOG_SILVERWOOD.get());
@@ -1091,7 +1097,7 @@ public final class TTRecipeProvider extends RecipeProvider {
         DataComponentPatch patch = DataComponentPatch.builder()
                 .set(TTDataComponents.INFUSION_ENCHANTMENTS.get(), new InfusionEnchantments(enchantments))
                 .build();
-        return new ItemStack(item.builtInRegistryHolder(), 1, patch);
+        return new ItemStack(BuiltInRegistries.ITEM.wrapAsHolder(item), 1, patch);
     }
 
     private void buildRunicAugmentRecipe() {

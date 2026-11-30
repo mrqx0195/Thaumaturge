@@ -4,13 +4,18 @@ import com.leclowndu93150.thaumaturge.api.golems.seals.ISealEntity;
 import com.leclowndu93150.thaumaturge.api.golems.tasks.Task;
 import com.leclowndu93150.thaumaturge.content.golem.EntityThaumaturgeGolem;
 import com.leclowndu93150.thaumaturge.content.golem.GolemEvent;
+import com.leclowndu93150.thaumaturge.content.golem.GolemTrace;
 import com.leclowndu93150.thaumaturge.content.golem.seals.SealAccess;
 import com.leclowndu93150.thaumaturge.content.golem.seals.SealHandler;
 import com.leclowndu93150.thaumaturge.content.golem.tasks.TaskBoard;
 import com.leclowndu93150.thaumaturge.content.golem.tasks.TaskHandoff;
+import com.leclowndu93150.thaumaturge.content.world.space.LevelSpaces;
 import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.util.DefaultRandomPos;
 import net.minecraft.world.phys.Vec3;
@@ -18,6 +23,8 @@ import org.jspecify.annotations.Nullable;
 
 public abstract class TaskGoal extends Goal {
     private static final int CLAIM_COOLDOWN = 5;
+    private static final int UNREACHABLE_RETRY_TICKS = 40;
+    private static final int MAX_REMEMBERED_FAILURES = 64;
     private static final int GIVE_UP_AFTER = 1000;
     private static final int REPATH_EVERY = 5;
     private static final int RETRY_DELAY = 10;
@@ -32,6 +39,8 @@ public abstract class TaskGoal extends Goal {
     private int cooldown;
     private int pause;
     private @Nullable BlockPos lastFoothold;
+    // A task search must not retry the same expensive failed path every five ticks.
+    private final Map<BlockPos, Long> unreachableUntil = new HashMap<>();
 
     protected TaskGoal(EntityThaumaturgeGolem golem) {
         this.golem = golem;
@@ -72,9 +81,80 @@ public abstract class TaskGoal extends Goal {
     }
 
     protected boolean mayTake(Task task, BlockPos target) {
-        return SealAccess.allows(SealHandler.getSealEntity(golem.level(), task.origin()), golem)
-                && task.canBePerformedBy(golem)
-                && golem.isWithinRestriction(target);
+        if (!taskAllowed(task)) return false;
+        if (!golem.isWithinRestriction(target)) {
+            if (GolemTrace.DEBUG_TRACE && GolemTrace.VERBOSE_TASK_TRACE) {
+                GolemTrace.log(
+                        "[golem-task] tick={} golem={} task={} rejected=restriction target={} home={}",
+                        golem.level().getGameTime(),
+                        golem.getUUID(),
+                        task.id(),
+                        target,
+                        golem.getRestrictCenter());
+            }
+            return false;
+        }
+        return true;
+    }
+
+    /** An entity's blockPosition is world-space, not the local block key used by a Sable home. */
+    protected boolean mayTakeEntity(Task task, Entity target) {
+        if (!taskAllowed(task)) return false;
+        if (!golem.hasRestriction()) return true;
+        Vec3 homeWorld = LevelSpaces.worldCenter(golem.level(), golem.getRestrictCenter());
+        double radius = golem.getRestrictRadius();
+        boolean within = homeWorld.distanceToSqr(target.position()) < radius * radius;
+        if (!within && GolemTrace.DEBUG_TRACE && GolemTrace.VERBOSE_TASK_TRACE) {
+            GolemTrace.log(
+                    "[golem-task] tick={} golem={} task={} rejected=entity_restriction "
+                            + "target={} worldHome={} radius={}",
+                    golem.level().getGameTime(),
+                    golem.getUUID(),
+                    task.id(),
+                    target.position(),
+                    homeWorld,
+                    radius);
+        }
+        return within;
+    }
+
+    private boolean taskAllowed(Task task) {
+        if (!SealAccess.allows(SealHandler.getSealEntity(golem.level(), task.origin()), golem)) {
+            if (GolemTrace.DEBUG_TRACE && GolemTrace.VERBOSE_TASK_TRACE) {
+                GolemTrace.log(
+                        "[golem-task] tick={} golem={} task={} rejected=seal_access",
+                        golem.level().getGameTime(),
+                        golem.getUUID(),
+                        task.id());
+            }
+            return false;
+        }
+        if (!task.canBePerformedBy(golem)) {
+            if (GolemTrace.DEBUG_TRACE && GolemTrace.VERBOSE_TASK_TRACE) {
+                GolemTrace.log(
+                        "[golem-task] tick={} golem={} task={} rejected=task_rules_or_capacity",
+                        golem.level().getGameTime(),
+                        golem.getUUID(),
+                        task.id());
+            }
+            return false;
+        }
+        return true;
+    }
+
+    protected boolean shouldTestPath(BlockPos target) {
+        return golem.level().getGameTime() >= unreachableUntil.getOrDefault(target, 0L);
+    }
+
+    protected void rememberFailedPath(BlockPos target) {
+        rememberFailedPath(target, UNREACHABLE_RETRY_TICKS);
+    }
+
+    protected void rememberFailedPath(BlockPos target, int cooldownTicks) {
+        if (unreachableUntil.size() >= MAX_REMEMBERED_FAILURES) {
+            unreachableUntil.clear();
+        }
+        unreachableUntil.put(target.immutable(), golem.level().getGameTime() + cooldownTicks);
     }
 
     protected void take(Task task) {
@@ -125,8 +205,12 @@ public abstract class TaskGoal extends Goal {
     }
 
     private void detour(Task task) {
+        if (golem.getNavigation() instanceof GolemSpaceNavigation) {
+            approach(task);
+            return;
+        }
         Vec3 aside = DefaultRandomPos.getPosTowards(
-                golem, DETOUR_RANGE, DETOUR_HEIGHT, Vec3.atLowerCornerOf(task.pos()), Math.PI / 2.0);
+                golem, DETOUR_RANGE, DETOUR_HEIGHT, LevelSpaces.worldCenter(golem.level(), task.pos()), Math.PI / 2.0);
         if (aside != null) {
             golem.getNavigation()
                     .moveTo(
@@ -150,6 +234,7 @@ public abstract class TaskGoal extends Goal {
 
     @Override
     public void stop() {
+        golem.getNavigation().stop();
         Task task = golem.getTask();
         if (task == null) {
             return;

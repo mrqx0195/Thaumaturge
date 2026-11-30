@@ -13,6 +13,8 @@ import com.leclowndu93150.thaumaturge.api.spell.part.SpellPart;
 import com.leclowndu93150.thaumaturge.content.casters.CasterManager;
 import com.leclowndu93150.thaumaturge.content.spell.casting.CasterHands;
 import com.leclowndu93150.thaumaturge.content.spell.world.SpellRayTrace;
+import com.leclowndu93150.thaumaturge.content.world.space.LevelSpaces;
+import com.leclowndu93150.thaumaturge.content.world.space.SpaceFrame;
 import com.leclowndu93150.thaumaturge.registry.TTSpellBehaviors;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
@@ -44,6 +46,7 @@ public record ArchitectDelivery(double range) implements SpellBehavior, AreaPrev
             .apply(i, ArchitectDelivery::new));
 
     private static final String METHOD = "method";
+    private static final String BLOCK_TYPE = "block_type";
     private static final int FULL = 0;
     private static final int DIM_ALL = 0;
     private static final int DIM_X = 1;
@@ -72,7 +75,9 @@ public record ArchitectDelivery(double range) implements SpellBehavior, AreaPrev
             if (hit.getType() != HitResult.Type.BLOCK) {
                 continue;
             }
-            List<BlockPos> found = collect(casterStack, ctx.level(), hit.getBlockPos(), hit.getDirection(), method);
+            int blockType = blockType(ctx.node(), method);
+            List<BlockPos> found =
+                    collect(casterStack, ctx.level(), hit.getBlockPos(), hit.getDirection(), method, blockType);
             found.sort(Comparator.comparingDouble(pos -> pos.distSqr(hit.getBlockPos())));
             for (BlockPos pos : found) {
                 out.add(new SpellTarget(
@@ -86,9 +91,7 @@ public record ArchitectDelivery(double range) implements SpellBehavior, AreaPrev
 
     @Override
     public @Nullable HitResult traceAnchor(ItemStack stack, Level level, LivingEntity caster) {
-        Vec3 eyes = caster.getEyePosition();
-        return SpellRayTrace.clipBlocks(
-                level, caster, eyes, eyes.add(caster.getLookAngle().scale(range)));
+        return caster.pick(range, 1.0F, false);
     }
 
     @Override
@@ -98,7 +101,8 @@ public record ArchitectDelivery(double range) implements SpellBehavior, AreaPrev
 
     @Override
     public List<BlockPos> previewArea(ItemStack stack, Level level, BlockPos pos, Direction side, Player player) {
-        return collect(stack, level, pos, side, methodOf(stack, level));
+        int method = methodOf(stack, level);
+        return collect(stack, level, pos, side, method, blockTypeOf(stack, level, method));
     }
 
     @Override
@@ -132,36 +136,57 @@ public record ArchitectDelivery(double range) implements SpellBehavior, AreaPrev
     }
 
     public static int methodOf(ItemStack casterStack, Level level) {
+        return planNode(casterStack, level)
+                .map(node -> Math.clamp(node.settings().getOrDefault(METHOD, FULL), 0, 1))
+                .orElse(FULL);
+    }
+
+    private static int blockTypeOf(ItemStack stack, Level level, int method) {
+        return planNode(stack, level).map(node -> blockType(node, method)).orElse(0);
+    }
+
+    public static int blockType(SpellNode node, int method) {
+        return Math.clamp(node.settings().getOrDefault(BLOCK_TYPE, method == FULL ? 0 : 1), 0, 1);
+    }
+
+    private static Optional<SpellNode> planNode(ItemStack casterStack, Level level) {
         if (!(casterStack.getItem() instanceof FocusCaster caster)) {
-            return FULL;
+            return Optional.empty();
         }
         Spell spell = Spells.spellOf(caster.socketedFocus(casterStack));
         if (spell == null) {
-            return FULL;
+            return Optional.empty();
         }
         for (SpellNode node : spell.nodes()) {
             Optional<SpellPart> part = Spells.part(level.registryAccess(), node.part());
             if (part.isPresent() && part.get().behavior() instanceof ArchitectDelivery) {
-                return part.get()
-                        .setting(METHOD)
-                        .map(spec -> spec.clamp(node.settings().getOrDefault(METHOD, spec.defaultValue())))
-                        .orElse(FULL);
+                return Optional.of(node);
             }
         }
-        return FULL;
+        return Optional.empty();
     }
 
-    private static List<BlockPos> collect(ItemStack stack, Level level, BlockPos origin, Direction side, int method) {
+    private static List<BlockPos> collect(
+            ItemStack stack, Level level, BlockPos origin, Direction side, int method, int blockType) {
         if (stack.isEmpty()) {
             return new ArrayList<>();
         }
         int ax = CasterManager.getAreaX(stack);
         int ay = CasterManager.getAreaY(stack);
         int az = CasterManager.getAreaZ(stack);
-        return method == FULL ? volume(level, origin, side, ax, ay, az) : surface(level, origin, side, ax, az);
+        SpaceFrame frame = LevelSpaces.frameOf(level, origin);
+        List<BlockPos> result = method == FULL
+                ? volume(level, origin, side, ax, ay, az, frame)
+                : surface(level, origin, side, ax, az, frame, blockType != 0);
+        if (method == FULL && blockType != 0) {
+            var block = level.getBlockState(origin).getBlock();
+            result.removeIf(pos -> !level.getBlockState(pos).is(block));
+        }
+        return result;
     }
 
-    static List<BlockPos> volume(Level level, BlockPos origin, Direction side, int ax, int ay, int az) {
+    static List<BlockPos> volume(
+            Level level, BlockPos origin, Direction side, int ax, int ay, int az, SpaceFrame frame) {
         BlockPos min = new BlockPos(
                 origin.getX() - ax - ax * side.getStepX(),
                 origin.getY() - ay - ay * side.getStepY(),
@@ -172,14 +197,15 @@ public record ArchitectDelivery(double range) implements SpellBehavior, AreaPrev
                 origin.getZ() + az - az * side.getStepZ());
         List<BlockPos> affected = new ArrayList<>();
         for (BlockPos pos : BlockPos.betweenClosed(min, max)) {
-            if (!level.getBlockState(pos).isAir()) {
+            if (sameSpace(level, frame, pos) && !level.getBlockState(pos).isAir()) {
                 affected.add(pos.immutable());
             }
         }
         return affected;
     }
 
-    private static List<BlockPos> surface(Level level, BlockPos origin, Direction side, int ax, int az) {
+    static List<BlockPos> surface(
+            Level level, BlockPos origin, Direction side, int ax, int az, SpaceFrame frame, boolean sameType) {
         BlockState match = level.getBlockState(origin);
         List<Direction.Axis> plane = planeAxes(side);
         Direction.Axis first = plane.get(0);
@@ -188,7 +214,11 @@ public record ArchitectDelivery(double range) implements SpellBehavior, AreaPrev
                 origin,
                 pos -> Math.abs(pos.get(first) - origin.get(first)) <= ax
                         && Math.abs(pos.get(second) - origin.get(second)) <= az,
-                pos -> !match.isAir() && level.getBlockState(pos) == match && exposed(level, pos),
+                pos -> !match.isAir()
+                        && sameSpace(level, frame, pos)
+                        && !level.getBlockState(pos).isAir()
+                        && (!sameType || level.getBlockState(pos).is(match.getBlock()))
+                        && exposed(level, pos, frame),
                 side,
                 true);
     }
@@ -225,13 +255,22 @@ public record ArchitectDelivery(double range) implements SpellBehavior, AreaPrev
         return out;
     }
 
-    private static boolean exposed(Level level, BlockPos pos) {
+    private static boolean exposed(Level level, BlockPos pos, SpaceFrame frame) {
         for (Direction face : Direction.values()) {
-            if (!level.getBlockState(pos.relative(face)).isSolidRender(level, pos.relative(face))) {
+            BlockPos neighbor = pos.relative(face);
+            if (!sameSpace(level, frame, neighbor)
+                    || !level.getBlockState(neighbor).isSolidRender(level, neighbor)) {
                 return true;
             }
         }
         return false;
+    }
+
+    private static boolean sameSpace(Level level, SpaceFrame frame, BlockPos pos) {
+        if (LevelSpaces.isWorldOnly()) {
+            return true;
+        }
+        return frame.isWorld() ? !LevelSpaces.isPlot(level, pos) : frame.equals(LevelSpaces.frameOf(level, pos));
     }
 
     @Override

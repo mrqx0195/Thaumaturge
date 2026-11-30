@@ -1,6 +1,5 @@
 package com.leclowndu93150.thaumaturge.client.particle;
 
-import com.leclowndu93150.thaumaturge.client.space.ClientSpaces;
 import com.leclowndu93150.thaumaturge.content.particle.InfusionCrumbsParticleOptions;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -11,6 +10,7 @@ import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.client.model.data.ModelData;
 import org.jspecify.annotations.Nullable;
 
 public final class InfusionCrumbsParticle extends SeekerParticle {
@@ -39,9 +39,10 @@ public final class InfusionCrumbsParticle extends SeekerParticle {
                 z,
                 sprite,
                 NO_ENTITY,
-                ClientSpaces.renderPosition(level, new Vec3(options.tx(), options.ty(), options.tz())),
+                new Vec3(options.tx(), options.ty(), options.tz()),
                 new Vec3(options.sx(), options.sy(), options.sz()),
                 DRIFT);
+        endWhenMatrixMoves();
         setColor(TINT, TINT, TINT);
         this.alpha = ALPHA;
         this.quadSize = (SIZE_BASE + this.random.nextFloat() * SIZE_RANGE) * SIZE_UNIT;
@@ -102,13 +103,14 @@ public final class InfusionCrumbsParticle extends SeekerParticle {
                     return Minecraft.getInstance()
                             .getBlockRenderer()
                             .getBlockModelShaper()
-                            .getParticleIcon(state);
+                            .getBlockModel(state)
+                            .getParticleIcon(ModelData.EMPTY);
                 }
             }
             return Minecraft.getInstance()
                     .getItemRenderer()
                     .getModel(options.stack(), level, null, 0)
-                    .getParticleIcon();
+                    .getParticleIcon(ModelData.EMPTY);
         }
     }
 }

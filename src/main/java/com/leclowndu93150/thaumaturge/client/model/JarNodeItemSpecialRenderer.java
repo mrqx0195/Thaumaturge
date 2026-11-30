@@ -15,6 +15,7 @@ import net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.client.model.data.ModelData;
 
 public final class JarNodeItemSpecialRenderer extends BlockEntityWithoutLevelRenderer {
     private static final float NODE_HEIGHT = 0.4F;
@@ -38,7 +39,14 @@ public final class JarNodeItemSpecialRenderer extends BlockEntityWithoutLevelRen
             int overlay) {
         Minecraft.getInstance()
                 .getBlockRenderer()
-                .renderSingleBlock(TTBlocks.JAR_NODE.get().defaultBlockState(), poseStack, buffers, light, overlay);
+                .renderSingleBlock(
+                        TTBlocks.JAR_NODE.get().defaultBlockState(),
+                        poseStack,
+                        buffers,
+                        light,
+                        overlay,
+                        ModelData.EMPTY,
+                        null);
 
         NodeData data = stack.get(TTDataComponents.NODE_DATA.get());
         if (data == null || data.aspects().isEmpty()) {
@@ -47,6 +55,7 @@ public final class JarNodeItemSpecialRenderer extends BlockEntityWithoutLevelRen
         NodeRenderState state = new NodeRenderState();
         state.type = data.type();
         state.modifier = data.modifier().orElse(null);
+        state.jarred = true;
         state.visible = true;
         state.size = NODE_SIZE;
         state.ticks = (Util.getMillis() % (long) TICKS_WRAP) / 50.0F;

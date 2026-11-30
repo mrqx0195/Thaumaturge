@@ -4,15 +4,19 @@ import com.leclowndu93150.thaumaturge.TTIds;
 import com.leclowndu93150.thaumaturge.content.particle.WardFlashParticleOptions;
 import com.leclowndu93150.thaumaturge.content.world.space.BlockForwarding;
 import com.leclowndu93150.thaumaturge.content.world.space.BlocksMovedEvent;
+import com.leclowndu93150.thaumaturge.content.world.space.LevelSpaces;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.common.util.BlockSnapshot;
 import net.neoforged.neoforge.event.entity.ProjectileImpactEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDestroyBlockEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
@@ -53,6 +57,20 @@ public final class WardEvents {
         });
     }
 
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onBlockPlaced(BlockEvent.EntityPlaceEvent event) {
+        if (event.isCanceled() || !(event.getLevel() instanceof ServerLevel level)) {
+            return;
+        }
+        if (event instanceof BlockEvent.EntityMultiPlaceEvent multiPlace) {
+            for (BlockSnapshot snapshot : multiPlace.getReplacedBlockSnapshots()) {
+                clearWard(level, snapshot.getPos());
+            }
+            return;
+        }
+        clearWard(level, event.getPos());
+    }
+
     @SubscribeEvent
     public static void onDetonate(ExplosionEvent.Detonate event) {
         event.getAffectedBlocks().removeIf(pos -> WardHandler.isWarded(event.getLevel(), pos));
@@ -77,9 +95,12 @@ public final class WardEvents {
         if (!WardHandler.isWarded(level, pos)) {
             return;
         }
-        Vec3 centre = Vec3.atCenterOf(pos);
+        Vec3 centre = LevelSpaces.worldCenter(level, pos);
+        BlockPos particlePos = BlockPos.containing(centre);
+        Direction face = Direction.getNearest(LevelSpaces.faceNormal(level, pos, blockHit.getDirection()));
+        Vec3 hit = LevelSpaces.frameOf(level, pos).toWorld(blockHit.getLocation());
         level.sendParticles(
-                WardFlashParticleOptions.at(pos, blockHit.getDirection(), blockHit.getLocation()),
+                WardFlashParticleOptions.at(particlePos, face, hit),
                 centre.x,
                 centre.y,
                 centre.z,
@@ -99,9 +120,13 @@ public final class WardEvents {
 
     @SubscribeEvent
     public static void onChunkWatch(ChunkWatchEvent.Sent event) {
+        if (!(event.getLevel() instanceof ServerLevel level)) {
+            return;
+        }
         BlockPos origin = event.getPos().getWorldPosition();
-        if (event.getLevel().hasChunkAt(origin)) {
-            WardHandler.syncChunk(event.getPlayer(), event.getLevel().getChunkAt(origin));
+        LevelChunk chunk = LevelSpaces.loadedChunk(level, origin);
+        if (chunk != null) {
+            WardHandler.syncChunk(event.getPlayer(), chunk);
         }
     }
 

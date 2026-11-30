@@ -36,6 +36,7 @@ import net.minecraft.core.HolderSet;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
@@ -90,8 +91,13 @@ class StageIngredientHoverTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
     void renderedAspectPrerequisiteSupportsLookupWithoutRevealingUnknownAspects() throws ReflectiveOperationException {
         Holder<IAspect> aspect = Holder.direct(mock(IAspect.class));
+        RegistryAccess registries = mock(RegistryAccess.class);
+        HolderLookup.RegistryLookup<IAspect> registry = mock(HolderLookup.RegistryLookup.class);
+        when(minecraft.player.registryAccess()).thenReturn(registries);
+        when(registries.lookupOrThrow(IAspect.REGISTRY_KEY)).thenReturn(registry);
         ResourceLocation prerequisite =
                 ResourceLocation.fromNamespaceAndPath("thaumaturge", "scanned/aspect/thaumaturge/aer");
         ResourceKey<IAspect> aspectKey =
@@ -196,7 +202,7 @@ class StageIngredientHoverTest {
     void gatherRequirementLookupKeepsTheDisplayedVariantAndAmount() throws ReflectiveOperationException {
         Component variant = Component.literal("Required variant");
         ResearchRequirement requirement = new ResearchRequirement(
-                HolderSet.direct(Items.STONE.builtInRegistryHolder()),
+                HolderSet.direct(BuiltInRegistries.ITEM.wrapAsHolder(Items.STONE)),
                 DataComponentPatch.builder()
                         .set(DataComponents.CUSTOM_NAME, variant)
                         .build(),

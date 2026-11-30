@@ -335,6 +335,7 @@ public final class TTBlockLootSubProvider extends BlockLootSubProvider {
         dropSelf(TTBlocks.STRIPPED_WOOD_SILVERWOOD.get());
         dropSelf(TTBlocks.PLANK_GREATWOOD.get());
         dropSelf(TTBlocks.PLANK_SILVERWOOD.get());
+        dropSelf(TTBlocks.PLANK_SILVERWOOD_CHISELED.get());
         add(
                 TTBlocks.LEAVES_GREATWOOD.get(),
                 createLeavesDrops(TTBlocks.LEAVES_GREATWOOD.get(), TTBlocks.SAPLING_GREATWOOD.get()));
@@ -345,6 +346,7 @@ public final class TTBlockLootSubProvider extends BlockLootSubProvider {
         dropSelf(TTBlocks.ETHEREAL_BLOOM.get());
         dropSelf(TTBlocks.PLANT_CINDERPEARL.get());
         dropSelf(TTBlocks.PLANT_VISHROOM.get());
+        add(TTBlocks.POTTED_ETHEREAL_BLOOM.get(), createPotFlowerItemTable(TTBlocks.ETHEREAL_BLOOM.get()));
         add(TTBlocks.POTTED_SHIMMERLEAF.get(), createPotFlowerItemTable(TTBlocks.PLANT_SHIMMERLEAF.get()));
         add(TTBlocks.POTTED_CINDERPEARL.get(), createPotFlowerItemTable(TTBlocks.PLANT_CINDERPEARL.get()));
         add(TTBlocks.POTTED_VISHROOM.get(), createPotFlowerItemTable(TTBlocks.PLANT_VISHROOM.get()));

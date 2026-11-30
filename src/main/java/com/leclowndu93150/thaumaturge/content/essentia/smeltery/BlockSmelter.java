@@ -72,7 +72,7 @@ public class BlockSmelter extends BaseEntityBlock {
     }
 
     protected BlockState mirror(BlockState state, Mirror mirror) {
-        return state.rotate(mirror.getRotation(state.getValue(FACING)));
+        return rotate(state, mirror.getRotation(state.getValue(FACING)));
     }
 
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
@@ -86,7 +86,7 @@ public class BlockSmelter extends BaseEntityBlock {
 
     @Override
     public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
-        if (!state.is(newState.getBlock())) {
+        if (!movedByPiston && !state.is(newState.getBlock())) {
             if (level.getBlockEntity(pos) instanceof BlockEntitySmelter smelter) smelter.dropContents();
             level.updateNeighbourForOutputSignal(pos, state.getBlock());
         }

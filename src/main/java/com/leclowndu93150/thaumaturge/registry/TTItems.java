@@ -599,7 +599,7 @@ public final class TTItems {
                             .nutrition(4)
                             .saturationModifier(0.2F)
                             .alwaysEdible()
-                            .effect(new MobEffectInstance(MobEffects.HUNGER, 30, 0), 0.8F)
+                            .effect(() -> new MobEffectInstance(MobEffects.HUNGER, 30, 0), 0.8F)
                             .build()));
 
     public static final DeferredItem<SpawnEggItem> BRAINY_ZOMBIE_SPAWN_EGG =
@@ -778,7 +778,7 @@ public final class TTItems {
                     .nutrition(6)
                     .saturationModifier(0.8F)
                     .alwaysEdible()
-                    .effect(new MobEffectInstance(MobEffects.REGENERATION, 100, 0), 0.66F)
+                    .effect(() -> new MobEffectInstance(MobEffects.REGENERATION, 100, 0), 0.66F)
                     .build())));
 
     private static DeferredItem<Item> registerChunk(String id) {
@@ -860,6 +860,8 @@ public final class TTItems {
             ITEMS.registerSimpleBlockItem(TTBlocks.PLANK_GREATWOOD);
     public static final DeferredItem<BlockItem> PLANK_SILVERWOOD =
             ITEMS.registerSimpleBlockItem(TTBlocks.PLANK_SILVERWOOD);
+    public static final DeferredItem<BlockItem> PLANK_SILVERWOOD_CHISELED =
+            ITEMS.registerSimpleBlockItem(TTBlocks.PLANK_SILVERWOOD_CHISELED);
 
     //
 

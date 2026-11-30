@@ -1,10 +1,12 @@
 package com.leclowndu93150.thaumaturge.content.eldritch.portal;
 
+import com.leclowndu93150.thaumaturge.content.world.LoadedChunks;
 import com.leclowndu93150.thaumaturge.registry.TTBlockTags;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -33,7 +35,7 @@ public final class SafeSpot {
 
     public static Optional<BlockPos> surface(ServerLevel level, int x, int z) {
         BlockPos column = new BlockPos(x, level.getMinBuildHeight(), z);
-        if (!level.hasChunkAt(column)) {
+        if (!LoadedChunks.contains(level, column)) {
             return Optional.empty();
         }
         BlockPos feet = column.atY(level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z));
@@ -41,6 +43,11 @@ public final class SafeSpot {
     }
 
     public static Optional<BlockPos> near(ServerLevel level, BlockPos center, int horizontal, int vertical) {
+        return near(level, center, horizontal, vertical, pos -> LoadedChunks.contains(level, pos));
+    }
+
+    static Optional<BlockPos> near(
+            ServerLevel level, BlockPos center, int horizontal, int vertical, Predicate<BlockPos> available) {
         List<BlockPos> candidates = new ArrayList<>();
         for (BlockPos pos : BlockPos.betweenClosed(
                 center.offset(-horizontal, -vertical, -horizontal), center.offset(horizontal, vertical, horizontal))) {
@@ -49,7 +56,7 @@ public final class SafeSpot {
         candidates.sort(Comparator.comparingDouble((BlockPos pos) -> pos.distSqr(center))
                 .thenComparingLong(BlockPos::asLong));
         for (BlockPos pos : candidates) {
-            if (level.hasChunkAt(pos) && standable(level, pos)) {
+            if (available.test(pos) && standable(level, pos)) {
                 return Optional.of(pos);
             }
         }
